@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Temporary files only: parcel photos and the PDF being shared. -->
+    <cache-path name="photos" path="photos/" />
+    <cache-path name="reports" path="reports/" />
+</paths>
