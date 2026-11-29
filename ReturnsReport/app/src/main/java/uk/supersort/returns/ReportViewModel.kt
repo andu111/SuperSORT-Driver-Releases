@@ -6,9 +6,15 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
+import uk.supersort.returns.selfed.ApiException
+import uk.supersort.returns.selfed.SelfedApi
+import uk.supersort.returns.selfed.SelfedSession
+import uk.supersort.returns.selfed.SelfedShift
 import java.io.File
 
-enum class Screen { Home, Scan, Form }
+enum class Screen { Login, Home, Scan, Form }
 
 /**
  * Holds today's report in memory only. Nothing is persisted: closing the app
@@ -18,8 +24,63 @@ class ReportViewModel(app: Application) : AndroidViewModel(app) {
 
     val parcels = mutableStateListOf<ReturnedParcel>()
     var driverName by mutableStateOf("")
-    var screen by mutableStateOf(Screen.Home)
+    var screen by mutableStateOf(Screen.Login)
         private set
+
+    // SelfED login + today's Amazon DSP shift (memory only)
+    private var session: SelfedSession? = null
+    var loginBusy by mutableStateOf(false); private set
+    var loginError by mutableStateOf<String?>(null); private set
+    var shift by mutableStateOf<SelfedShift?>(null); private set
+    var shiftStatus by mutableStateOf<String?>(null); private set
+    val signedIn: Boolean get() = session != null
+
+    fun login(username: String, password: String) {
+        loginBusy = true; loginError = null
+        viewModelScope.launch {
+            try {
+                session = SelfedApi.login(username, password)
+                if (driverName.isBlank()) driverName = username
+                screen = Screen.Home
+                loadShift()
+            } catch (e: ApiException) {
+                loginError = e.message
+            } catch (e: Exception) {
+                loginError = "Could not reach SelfED. Check your connection."
+            } finally {
+                loginBusy = false
+            }
+        }
+    }
+
+    fun skipLogin() { screen = Screen.Home }
+
+    fun logout() { session = null; shift = null; shiftStatus = null; screen = Screen.Login }
+
+    /** Fetches today's Amazon DSP shift (and route) from SelfED. */
+    fun loadShift() {
+        val s = session ?: return
+        shiftStatus = "Loading shift…"
+        viewModelScope.launch {
+            try {
+                var cur = s
+                val result = try {
+                    SelfedApi.todaysDspShift(cur)
+                } catch (e: ApiException) {
+                    if (e.code == "invalid_access_token") {
+                        cur = SelfedApi.refresh(cur); session = cur
+                        SelfedApi.todaysDspShift(cur)
+                    } else throw e
+                }
+                shift = result
+                shiftStatus = if (result == null) "No Amazon DSP shift recorded in SelfED today." else null
+            } catch (e: ApiException) {
+                shiftStatus = "SelfED: ${e.message}. Sign in again."
+            } catch (e: Exception) {
+                shiftStatus = "Could not load the shift. Check your connection."
+            }
+        }
+    }
 
     // Draft of the parcel being added
     var draftBarcode by mutableStateOf("")
@@ -88,7 +149,7 @@ class ReportViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun back(): Boolean = when (screen) {
-        Screen.Home -> false
+        Screen.Home, Screen.Login -> false
         else -> { cancelAdding(); true }
     }
 

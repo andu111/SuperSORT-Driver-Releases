@@ -15,6 +15,9 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.exifinterface.media.ExifInterface
 import uk.supersort.returns.ReturnedParcel
+import uk.supersort.returns.selfed.SelfedShift
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -38,7 +41,14 @@ object ReportPdf {
         typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
     }
 
-    fun build(context: Context, parcels: List<ReturnedParcel>, driver: String, date: Date = Date()): File {
+    fun build(
+        context: Context,
+        parcels: List<ReturnedParcel>,
+        driver: String,
+        shift: SelfedShift? = null,
+        routeMap: Bitmap? = null,
+        date: Date = Date(),
+    ): File {
         val dir = File(context.cacheDir, "reports").apply { mkdirs() }
         val dayFile = SimpleDateFormat("yyyy-MM-dd", Locale.UK).format(date)
         val file = File(dir, "Returns_$dayFile.pdf")
@@ -72,6 +82,33 @@ object ReportPdf {
         canvas!!.drawText("Total parcels returned: ${parcels.size}", MARGIN, y + 12f, text(13f, bold = true))
         y += 24f
         drawRule(canvas!!, y); y += 14f
+
+        if (shift != null) {
+            val tf = DateTimeFormatter.ofPattern("d MMM yyyy · HH:mm").withZone(ZoneId.of("Europe/London"))
+            val c0 = canvas!!
+            c0.drawText("Shift", MARGIN, y + 14f, text(15f, bold = true)); y += 24f
+            fun row(label: String, value: String) {
+                c0.drawText(label, MARGIN, y + 12f, text(11f, color = muted))
+                c0.drawText(value, MARGIN + 110f, y + 12f, text(12f, bold = true)); y += 18f
+            }
+            row("Provider", shift.providerName)
+            row("Started", tf.format(shift.startedAt))
+            row("Ended", shift.endedAt?.let { tf.format(it) } ?: "In progress")
+            row("Hours worked", hm(shift.workedSeconds))
+            row("Break time", hm(shift.breakSeconds))
+            if (routeMap != null) {
+                y += 6f
+                val w = PAGE_W - 2 * MARGIN
+                val h = w * routeMap.height / routeMap.width
+                c0.drawBitmap(routeMap, null, RectF(MARGIN, y, MARGIN + w, y + h), Paint(Paint.FILTER_BITMAP_FLAG))
+                y += h + 4f
+                c0.drawText("Blue = work, amber = break, red dot = start", MARGIN, y + 10f, text(9f, color = muted))
+                y += 16f
+                routeMap.recycle()
+            }
+            y += 4f
+            drawRule(c0, y); y += 14f
+        }
 
         val textX = MARGIN + PHOTO + GAP
         val textW = (PAGE_W - MARGIN - textX).toInt()
@@ -135,6 +172,8 @@ object ReportPdf {
     private fun drawRule(c: Canvas, y: Float, color: Int = Color.rgb(160, 160, 160)) {
         c.drawLine(MARGIN, y, PAGE_W - MARGIN, y, Paint().apply { this.color = color; strokeWidth = 0.8f })
     }
+
+    private fun hm(seconds: Long) = "${seconds / 3600}h ${(seconds % 3600) / 60}m"
 
     private fun String.ellipsize(max: Int) = if (length <= max) this else take(max - 1) + "…"
 

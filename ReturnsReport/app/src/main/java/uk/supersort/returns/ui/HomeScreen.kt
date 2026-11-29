@@ -34,6 +34,7 @@ fun HomeScreen(vm: ReportViewModel, onShare: () -> Unit) {
             TopAppBar(
                 title = { Column { Text("Returns report"); Text(today, style = MaterialTheme.typography.bodySmall) } },
                 actions = {
+                    if (vm.signedIn) TextButton(onClick = { vm.logout() }) { Text("Sign out") }
                     if (vm.parcels.isNotEmpty()) {
                         TextButton(onClick = { confirmNew = true }) { Text("New report") }
                     }
@@ -64,6 +65,7 @@ fun HomeScreen(vm: ReportViewModel, onShare: () -> Unit) {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             )
+            ShiftCard(vm)
             if (vm.parcels.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("No parcels yet.\nTap “Add parcel” to scan the first one.", color = MaterialTheme.colorScheme.outline)
@@ -102,6 +104,32 @@ private fun ParcelRow(p: ReturnedParcel, onDelete: () -> Unit) {
                 if (p.comment.isNotBlank()) Text(p.comment, style = MaterialTheme.typography.bodySmall, maxLines = 2, color = MaterialTheme.colorScheme.outline)
             }
             IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "Remove") }
+        }
+    }
+}
+
+@Composable
+private fun ShiftCard(vm: ReportViewModel) {
+    if (!vm.signedIn) return
+    val s = vm.shift
+    val tf = remember { java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.of("Europe/London")) }
+    Card(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(s?.providerName ?: "Today's shift", style = MaterialTheme.typography.titleSmall)
+                if (s != null) {
+                    Text(
+                        "${tf.format(s.startedAt)} – ${s.endedAt?.let { tf.format(it) } ?: "in progress"} · " +
+                            "${s.workedSeconds / 3600}h ${(s.workedSeconds % 3600) / 60}m worked · " +
+                            "${s.breakSeconds / 60}m break",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text("Included in the PDF with the route map", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                } else {
+                    Text(vm.shiftStatus ?: "", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            TextButton(onClick = { vm.loadShift() }) { Text("Refresh") }
         }
     }
 }
