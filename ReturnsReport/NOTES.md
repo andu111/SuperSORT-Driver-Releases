@@ -21,3 +21,12 @@ self-employed delivery drivers; Amazon DSP is one supported provider (`amazon_ds
 ## Access to the owner's Linux server
 Remote Control runs there as a systemd user service `claude-remote` (WorkingDirectory ~/Projects).
 Manage with `systemctl --user status|restart|disable --now claude-remote`.
+
+## Amazon label (from a sample photo, Nov 2026)
+Codes on the label are Data Matrix, not QR. ML Kit formats used: Data Matrix, QR, Code 128.
+- PRIMARY: Data Matrix top-left of the white label, 2 letters + 10 digits (e.g. `UK` + number).
+- FALLBACK: the two in-line Data Matrix codes at the bottom of the white label (same 16-char ID in both,
+  shape `10 alnum _ 3 alnum _ 1 alnum`); only used if the primary isn't read within 2 s.
+- IGNORE: advert QR (a URL), Code 128 `TD1`, 6-digit and `CPEX-...` codes.
+Rules live in `BarcodeRules.kt` and come from ONE label: check more labels before relying on them.
+Don't commit real label data (names, addresses, tracking numbers) to this public repo.

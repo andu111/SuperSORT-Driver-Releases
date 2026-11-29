@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -27,9 +28,12 @@ import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import uk.supersort.returns.BarcodeRules
+import uk.supersort.returns.Rank
 import uk.supersort.returns.ReportViewModel
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+
+private const val FALLBACK_WAIT_MS = 2000L
 
 @Composable
 fun ScanScreen(vm: ReportViewModel) {
@@ -47,7 +51,7 @@ fun ScanScreen(vm: ReportViewModel) {
                 vm.onScanned(value, format)
             })
             Text(
-                "Point the camera at the parcel's QR code or barcode",
+                "Aim at the code at the top-left of the white label",
                 color = androidx.compose.ui.graphics.Color.White,
                 modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(24.dp),
             )
@@ -82,6 +86,7 @@ private fun CameraPreview(onResult: (value: String, format: String) -> Unit) {
         )
     }
     val handled = remember { AtomicBoolean(false) }
+    val fallbackSeen = remember { LongArray(2) } // [first seen, last seen] of a fallback code
     val latest = rememberUpdatedState(onResult)
 
     DisposableEffect(Unit) { onDispose { scanner.close(); executor.shutdown() } }
@@ -103,11 +108,22 @@ private fun CameraPreview(onResult: (value: String, format: String) -> Unit) {
                     val image = InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees)
                     scanner.process(image)
                         .addOnSuccessListener { codes ->
-                            val hit = codes.firstNotNullOfOrNull { b ->
-                                b.rawValue?.let(BarcodeRules::normalise)?.takeIf(BarcodeRules::isAccepted)?.let { it to b.format }
+                            val now = SystemClock.elapsedRealtime()
+                            val found = codes.mapNotNull { b ->
+                                val v = b.rawValue?.let(BarcodeRules::normalise) ?: return@mapNotNull null
+                                BarcodeRules.classify(v)?.let { Triple(v, b.format, it) }
                             }
-                            if (hit != null && handled.compareAndSet(false, true)) {
-                                latest.value(hit.first, BarcodeRules.formatName(hit.second))
+                            val primary = found.firstOrNull { it.third == Rank.PRIMARY }
+                            val fallback = found.firstOrNull { it.third == Rank.FALLBACK }
+                            if (fallback != null) {
+                                if (now - fallbackSeen[1] > 1000) fallbackSeen[0] = now
+                                fallbackSeen[1] = now
+                            }
+                            // The top-left code wins; the bottom codes are used only if it hasn't
+                            // been read after FALLBACK_WAIT_MS of seeing them.
+                            val pick = primary ?: fallback?.takeIf { now - fallbackSeen[0] >= FALLBACK_WAIT_MS }
+                            if (pick != null && handled.compareAndSet(false, true)) {
+                                latest.value(pick.first, BarcodeRules.formatName(pick.second))
                             }
                         }
                         .addOnCompleteListener { proxy.close() }
