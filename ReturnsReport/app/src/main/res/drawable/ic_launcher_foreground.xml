@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- parcel body -->
+    <path android:fillColor="#FFFFFF" android:pathData="M32,48h44v30h-44z" />
+    <!-- lid -->
+    <path android:fillColor="#DCE6F5" android:pathData="M28,38h52v12h-52z" />
+    <!-- tape -->
+    <path android:fillColor="#F2B544" android:pathData="M49,38h10v18h-10z" />
+    <!-- barcode -->
+    <path android:fillColor="#1A5FB4" android:pathData="M36,60h2v12h-2zM40,60h1v12h-1zM43,60h3v12h-3zM48,60h1v12h-1z" />
+    <path android:fillColor="#1A5FB4" android:pathData="M62,62h10v2h-10zM62,67h7v2h-7z" />
+</vector>
