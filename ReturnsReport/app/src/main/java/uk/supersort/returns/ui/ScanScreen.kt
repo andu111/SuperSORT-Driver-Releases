@@ -44,12 +44,20 @@ fun ScanScreen(vm: ReportViewModel) {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
 
+    // Codes the camera read but the rules don't recognise (e.g. a collection label): shown to tap.
+    val others = remember { mutableStateListOf<Pair<String, String>>() }
+
     Box(Modifier.fillMaxSize()) {
         if (granted) {
-            CameraPreview(onResult = { value, format ->
-                vibrate(context)
-                vm.onScanned(value, format)
-            })
+            CameraPreview(
+                onResult = { value, format ->
+                    vibrate(context)
+                    vm.onScanned(value, format)
+                },
+                onOther = { value, format ->
+                    if (others.none { it.first == value } && others.size < 5) others.add(value to format)
+                },
+            )
             Text(
                 "Aim at the code at the top-left of the white label",
                 color = androidx.compose.ui.graphics.Color.White,
@@ -60,6 +68,19 @@ fun ScanScreen(vm: ReportViewModel) {
                 Text("Camera permission is needed to scan parcels.")
                 Spacer(Modifier.height(12.dp))
                 Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) { Text("Allow camera") }
+            }
+        }
+        if (others.isNotEmpty()) {
+            Card(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 84.dp).fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Other codes seen. Tap one to use it:", style = MaterialTheme.typography.labelLarge)
+                    others.forEach { (value, format) ->
+                        OutlinedButton(
+                            onClick = { vibrate(context); vm.onScanned(value, format) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("$format · ${if (value.length > 34) value.take(33) + "…" else value}", maxLines = 1) }
+                    }
+                }
             }
         }
         Row(
@@ -74,7 +95,10 @@ fun ScanScreen(vm: ReportViewModel) {
 
 @SuppressLint("UnsafeOptInUsageError")
 @Composable
-private fun CameraPreview(onResult: (value: String, format: String) -> Unit) {
+private fun CameraPreview(
+    onResult: (value: String, format: String) -> Unit,
+    onOther: (value: String, format: String) -> Unit,
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val executor = remember { Executors.newSingleThreadExecutor() }
@@ -88,6 +112,7 @@ private fun CameraPreview(onResult: (value: String, format: String) -> Unit) {
     val handled = remember { AtomicBoolean(false) }
     val fallbackSeen = remember { LongArray(2) } // [first seen, last seen] of a fallback code
     val latest = rememberUpdatedState(onResult)
+    val latestOther = rememberUpdatedState(onOther)
 
     DisposableEffect(Unit) { onDispose { scanner.close(); executor.shutdown() } }
 
@@ -112,6 +137,13 @@ private fun CameraPreview(onResult: (value: String, format: String) -> Unit) {
                             val found = codes.mapNotNull { b ->
                                 val v = b.rawValue?.let(BarcodeRules::normalise) ?: return@mapNotNull null
                                 BarcodeRules.classify(v)?.let { Triple(v, b.format, it) }
+                            }
+                            // Report readable codes the rules ignore (not web links) so the driver can pick one.
+                            codes.forEach { b ->
+                                val v = b.rawValue?.let(BarcodeRules::normalise)
+                                if (v != null && v.isNotBlank() && !v.startsWith("http", true) && BarcodeRules.classify(v) == null) {
+                                    latestOther.value(v, BarcodeRules.formatName(b.format))
+                                }
                             }
                             val primary = found.firstOrNull { it.third == Rank.PRIMARY }
                             val fallback = found.firstOrNull { it.third == Rank.FALLBACK }
