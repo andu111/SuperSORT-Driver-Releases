@@ -30,3 +30,7 @@ Codes on the label are Data Matrix, not QR. ML Kit formats used: Data Matrix, QR
 - IGNORE: advert QR (a URL), Code 128 `TD1`, 6-digit and `CPEX-...` codes.
 Rules live in `BarcodeRules.kt` and come from ONE label: check more labels before relying on them.
 Don't commit real label data (names, addresses, tracking numbers) to this public repo.
+
+## Yellow "Customer Return" / collection label (sample, Dec 2026)
+QR and Code 128 both hold the same ID: 3 letters + 9 digits (e.g. `HPU` + number). Treated as PRIMARY.
+The scan screen also lists any other readable (non-URL) code so the driver can tap one when no rule matches.
